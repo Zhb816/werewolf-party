@@ -75,6 +75,16 @@ function send(ws, obj) {
 }
 
 function broadcastState(room) {
+  // 兜底：出局或非白天阶段，强制关闭该玩家语音，并通知其他人断开
+  if (room.game) {
+    const canSpeak = ['day', 'vote'].includes(room.game.phase);
+    room.players.forEach((p) => {
+      if (p.voice && (!canSpeak || !p.alive)) {
+        p.voice = false;
+        notify(room, 'voice-peer-left', { id: p.id });
+      }
+    });
+  }
   if (!room.game) {
     const lobby = {
       type: 'state', code: room.code, scenario: room.scenario, phase: 'waiting',
@@ -107,6 +117,21 @@ function notify(room, type, payload = {}) {
   }
 }
 
+/** 房间内谁开着麦（用于新加入者建立全连接） */
+function voiceMembers(room) {
+  const list = [];
+  for (const p of room.players) {
+    if (!p.voice) continue;
+    const ws = findWs(room.code, p.id);
+    if (ws) list.push({ id: p.id, name: p.name });
+  }
+  return list;
+}
+
+function broadcastVoiceMembers(room) {
+  notify(room, 'voice-members', { members: voiceMembers(room) });
+}
+
 function handleMessage(ws, meta, msg) {
   const { roomCode, playerId } = meta;
   const room = roomsMod.getRoom(roomCode);
@@ -130,6 +155,36 @@ function handleMessage(ws, meta, msg) {
     case 'daySkill': result = engine.useDaySkill(room, playerId, msg.target); break;
     case 'nextNight': result = engine.nextNight(room, playerId); break;
     case 'chat': result = engine.sendChat(room, playerId, msg.text); break;
+
+    // ---------- 实时语音信令 ----------
+    case 'voice-join': {
+      // 白天讨论与投票阶段存活玩家可开麦
+      if (!room.game || !['day', 'vote'].includes(room.game.phase)) return send(ws, { type: 'voice-error', message: '只有白天才能开麦' });
+      if (!player.alive) return send(ws, { type: 'voice-error', message: '出局后无法开麦' });
+      player.voice = true;
+      // 告诉开麦者当前房间已开麦成员，由它主动向每人发起 offer（避免双向 offer 冲突）
+      send(ws, { type: 'voice-members', members: voiceMembers(room), self: playerId });
+      broadcastVoiceMembers(room);
+      return;
+    }
+    case 'voice-leave': {
+      player.voice = false;
+      // 通知其他人断开与我的连接
+      notify(room, 'voice-peer-left', { id: playerId });
+      broadcastVoiceMembers(room);
+      return;
+    }
+    case 'voice-signal': {
+      // 转发 SDP / ICE 给目标玩家；目标须在同一房间
+      const targetWs = findWs(room.code, msg.to);
+      if (!targetWs) return send(ws, { type: 'voice-error', message: '对方已离线' });
+      send(targetWs, {
+        type: 'voice-signal',
+        from: playerId,
+        data: msg.data, // { kind: 'offer'|'answer'|'ice', ... }
+      });
+      return;
+    }
     case 'kick': {
       if (room.hostId !== playerId) return send(ws, { type: 'error', message: '只有房主可以移出玩家' });
       const target = findWs(room.code, msg.playerId);
@@ -199,7 +254,11 @@ server.on('upgrade', (req, socket) => {
       const room = roomsMod.getRoom(m.roomCode);
       if (room) {
         const p = room.players.find((x) => x.id === m.playerId);
-        if (p) { p.connected = false; broadcastState(room); }
+        if (p) {
+          p.connected = false;
+          if (p.voice) { p.voice = false; notify(room, 'voice-peer-left', { id: p.id }); }
+          broadcastState(room);
+        }
       }
     }
   });

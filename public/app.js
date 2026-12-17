@@ -60,12 +60,26 @@ function connect(cb) {
     else if (msg.type === 'bound') {
       bound = { code: msg.code, playerId: msg.playerId, scenario: msg.scenario };
       store.set({ code: msg.code, playerId: msg.playerId });
+      window.WerewolfVoice.init({
+        send: (obj) => send(obj),
+        myId: msg.playerId,
+        phaseAlive: () => !!(state && ['day', 'vote'].includes(state.phase) && state.self && state.self.alive),
+        onError: (m) => toast(m),
+      });
       renderState(state);
     }
     else if (msg.type === 'error') toast(msg.message);
     else if (msg.type === 'pong') { /* keepalive */ }
+    else if (msg.type === 'voice-members') window.WerewolfVoice.onMembers(msg.members);
+    else if (msg.type === 'voice-signal') window.WerewolfVoice.onSignal(msg.from, msg.data);
+    else if (msg.type === 'voice-peer-left') {
+      if (bound && msg.id === bound.playerId) window.WerewolfVoice.stop(); // 被服务端强制关麦（夜晚/出局）
+      else window.WerewolfVoice.onPeerLeft(msg.id);
+    }
+    else if (msg.type === 'voice-error') toast(msg.message);
   };
   ws.onclose = () => {
+    if (window.WerewolfVoice && window.WerewolfVoice.isEnabled()) window.WerewolfVoice.stop();
     setTimeout(() => {
       const s = store.get();
       if (s.code && s.playerId) {
@@ -137,6 +151,38 @@ function renderLobby(s) {
   $('#hostControls').innerHTML = host ? `<button class="btn btn-ghost btn-sm" data-act="kick-menu">移出玩家</button>` : '';
 }
 
+function renderVoiceBar(s) {
+  const bar = $('#voiceBar');
+  if (!bar) return;
+  const V = window.WerewolfVoice;
+  const canUse = ['day', 'vote'].includes(s.phase) && s.self && s.self.alive;
+  if (!canUse) {
+    if (V && V.isEnabled()) V.stop(); // 夜晚/出局自动挂断
+    bar.innerHTML = '';
+    return;
+  }
+  if (!V) return;
+  const on = V.isEnabled();
+  const muted = V.isMuted();
+  const n = V.peerCount();
+  bar.innerHTML = `
+    <div class="voice-card ${on ? 'on' : ''}">
+      <div class="voice-info">
+        <div class="voice-icon">${on ? (muted ? '🔇' : '🎙️') : '📞'}</div>
+        <div class="voice-text">
+          <div class="voice-title">${on ? (muted ? '语音已静音' : '通话中') : '实时语音'}</div>
+          <div class="voice-sub">${on ? `已连接 ${n} 人 · 像打电话一样直接说` : '开麦后与房间好友实时通话'}</div>
+        </div>
+      </div>
+      <div class="voice-btns">
+        ${on ? `
+          <button class="btn btn-voice-ghost" data-act="voice-mute">${muted ? '取消静音' : '静音'}</button>
+          <button class="btn btn-voice-hang" data-act="voice-stop">挂断</button>
+        ` : `<button class="btn btn-voice-call" data-act="voice-start">开麦</button>`}
+      </div>
+    </div>`;
+}
+
 function renderGame(s) {
   resetPicksIfNeeded(s);
   const isDay = s.phase === 'day';
@@ -171,6 +217,9 @@ function renderGame(s) {
   } else {
     $('#selfRoleCard').innerHTML = '';
   }
+
+  // 实时语音控制条
+  renderVoiceBar(s);
 
   // 开枪提示（独立于行动面板，避免重复）
   $('#shootPrompt').innerHTML = s.shoot ? actionShoot(s) : '';
@@ -369,6 +418,11 @@ document.addEventListener('click', (e) => {
   if (act === 'play-again') { send({ type: 'restart' }); return; }
   if (act === 'kick-menu') { toast('点击玩家席位后，房主可在大厅移出（即将开放）'); return; }
 
+  // 实时语音
+  if (act === 'voice-start') { window.WerewolfVoice.start().then(() => renderGame(state)); return; }
+  if (act === 'voice-stop') { window.WerewolfVoice.stop(); renderGame(state); return; }
+  if (act === 'voice-mute') { window.WerewolfVoice.toggleMute(); renderGame(state); return; }
+
   // 夜间行动
   if (act === 'night-kill') { if (picks.main) send({ type: 'nightAction', payload: { target: picks.main } }); return; }
   if (act === 'night-guard') { if (picks.main) send({ type: 'nightAction', payload: { target: picks.main } }); return; }
@@ -435,6 +489,15 @@ async function copyText(text, okMsg) {
 // ---------- 启动 ----------
 (async function init() {
   document.body.className = 'theme-home';
+
+  // 初始化实时语音模块
+  window.WerewolfVoice.init({
+    send: (obj) => send(obj),
+    myId: null, // bound 后回填
+    phaseAlive: () => !!(state && ['day', 'vote'].includes(state.phase) && state.self && state.self.alive),
+    onError: (msg) => toast(msg),
+  });
+
   try {
     const r = await fetch('/api/scenarios');
     const j = await r.json();
