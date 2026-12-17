@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0d0b1a">
+<title>出发吧！狼人杀 · 多情景推理派对</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🐺</text></svg>">
+<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="app">
+  <!-- 首页 -->
+  <section id="screen-home" class="screen active">
+    <div class="home-wrap">
+      <div class="hero">
+        <div class="hero-badge">🎪 现在就出发 · 同款玩法</div>
+        <h1>出发吧！<span>狼人杀</span></h1>
+        <p class="hero-sub">一套内核，七种情景。点开链接，马上开局。</p>
+      </div>
+
+      <div class="card">
+        <div class="field">
+          <label>你的昵称</label>
+          <input id="nameInput" maxlength="16" placeholder="输入昵称" autocomplete="off">
+        </div>
+
+        <div class="section-title">选择情景 <span>switch anytime in lobby</span></div>
+        <div id="scenarioGrid" class="scenario-grid"></div>
+
+        <button id="createBtn" class="btn btn-primary btn-block">🚀 创建房间，开始组局</button>
+
+        <div class="divider"><span>或</span></div>
+        <div class="join-row">
+          <input id="codeInput" maxlength="6" placeholder="输入 6 位房间号" autocomplete="off" style="text-transform:uppercase">
+          <button id="joinBtn" class="btn btn-ghost">加入</button>
+        </div>
+        <p class="hint">房主创建后把链接或房间号发给朋友，大家点开就能一起玩。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 大厅 -->
+  <section id="screen-lobby" class="screen">
+    <div class="lobby-wrap">
+      <div class="topbar">
+        <button class="icon-btn" data-act="leave">← 退出</button>
+        <div class="topbar-title">房间大厅</div>
+        <div></div>
+      </div>
+
+      <div class="room-card">
+        <div class="room-code-label">房间号 · 发给好友</div>
+        <div class="room-code" id="lobbyCode">------</div>
+        <div class="room-actions">
+          <button class="btn btn-soft" data-act="copy-link">🔗 复制邀请链接</button>
+          <button class="btn btn-soft" data-act="copy-code">📋 复制房间号</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">当前情景 <span id="lobbyScenarioTag"></span></div>
+        <div id="lobbyScenarioName" class="lobby-scenario-name"></div>
+        <div id="lobbyScenarioDesc" class="lobby-scenario-desc"></div>
+        <div id="lobbyScenarioPicker" class="scenario-mini-grid"></div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">玩家 <span id="playerCount"></span></div>
+        <div id="lobbyPlayers" class="player-grid"></div>
+        <div id="hostControls" class="host-controls"></div>
+      </div>
+      <button id="startBtn" class="btn btn-primary btn-block">🎬 开始游戏</button>
+      <p class="hint center" id="startHint"></p>
+    </div>
+  </section>
+
+  <!-- 对局 -->
+  <section id="screen-game" class="screen">
+    <div class="game-wrap">
+      <div class="topbar">
+        <button class="icon-btn" data-act="leave-game">←</button>
+        <div class="topbar-title"><span id="gameScenario"></span></div>
+        <div id="phaseBadge" class="phase-badge">夜晚</div>
+      </div>
+
+      <div class="dayline">
+        <span id="dayLabel">第 1 夜</span>
+        <div class="dayline-bar"><i id="dayBar"></i></div>
+        <span id="aliveCount">存活 0</span>
+      </div>
+
+      <div id="selfRoleCard" class="self-role"></div>
+
+      <div id="shootPrompt" class="shoot-prompt"></div>
+
+      <div class="card players-card">
+        <div class="section-title">玩家席位 <span>点击可查看</span></div>
+        <div id="gamePlayers" class="player-grid"></div>
+      </div>
+
+      <div id="actionPanel" class="card action-panel"></div>
+
+      <div class="card log-card">
+        <div class="section-title">战况 <span>live</span></div>
+        <div id="logList" class="log-list"></div>
+        <div id="chatRow" class="chat-row"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 结算 -->
+  <section id="screen-result" class="screen">
+    <div class="result-wrap">
+      <div id="resultBanner" class="result-banner"></div>
+      <div id="resultRoles" class="card"></div>
+      <button class="btn btn-primary btn-block" data-act="play-again">🔁 再来一局</button>
+      <button class="btn btn-ghost btn-block" data-act="back-home">返回首页</button>
+    </div>
+  </section>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="/app.js"></script>
+</body>
+</html>

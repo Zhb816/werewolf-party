@@ -1,0 +1,13 @@
+{
+  "name": "werewolf-party",
+  "version": "1.0.0",
+  "private": true,
+  "description": "多情景在线狼人杀 - 单端口实时对战",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
