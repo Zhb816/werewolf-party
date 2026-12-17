@@ -28,6 +28,14 @@ function json(res, code, obj) {
   res.end(JSON.stringify(obj));
 }
 
+/** 本地开发预览走回环地址，需要被工具面板 iframe 内嵌；公网访问仍按生产安全策略处理 */
+function isLoopbackHost(hostHeader) {
+  const raw = String(hostHeader || '');
+  const hostname = raw.startsWith('[') ? raw.slice(1, raw.indexOf(']')) : raw.split(':')[0];
+  const h = hostname.toLowerCase();
+  return h === 'localhost' || h === '127.0.0.1' || h === '::1' || h.endsWith('.localhost');
+}
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   if (url.pathname === '/health' || url.pathname === '/ready') {
@@ -47,13 +55,15 @@ const server = http.createServer((req, res) => {
       if (e.code === 'ENOENT') return json(res, 404, { error: 'not found' });
       return json(res, 500, { error: 'internal' });
     }
-    res.writeHead(200, {
+    const headers = {
       'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
       'Cache-Control': 'no-cache',
       'X-Content-Type-Options': 'nosniff',
-      'X-Frame-Options': 'SAMEORIGIN',
       'Referrer-Policy': 'no-referrer',
-    });
+    };
+    // 仅本地回环访问时放开内嵌限制；生产（公网域名）保持 SAMEORIGIN 不变
+    if (!isLoopbackHost(req.headers.host)) headers['X-Frame-Options'] = 'SAMEORIGIN';
+    res.writeHead(200, headers);
     res.end(data);
   });
 });
