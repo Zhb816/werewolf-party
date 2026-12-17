@@ -1,0 +1,18 @@
+[Unit]
+Description=Werewolf Party - Realtime Multiplayer Game
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/werewolf
+Environment=NODE_ENV=production
+Environment=PORT=3000
+ExecStart=/usr/bin/node /opt/werewolf/server.js
+Restart=always
+RestartSec=3
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
